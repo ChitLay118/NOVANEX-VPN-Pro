@@ -53,7 +53,7 @@ data class AppControlConfig(
     @SerialName("latest_version_code") val latestVersionCode: Int = 1,
     @SerialName("force_update") val forceUpdate: Boolean = false,
     @SerialName("update_title") val updateTitle: String = "Update Available",
-    @SerialName("update_message") val updateMessage: String = "A new version of NOVANEX VPN is available.",
+    @SerialName("update_message") val updateMessage: String = "A new version of NOVANEX VPN Pro is available.",
     @SerialName("telegram_url") val telegramUrl: String = "https://t.me/novanexvpnapp"
 )
 

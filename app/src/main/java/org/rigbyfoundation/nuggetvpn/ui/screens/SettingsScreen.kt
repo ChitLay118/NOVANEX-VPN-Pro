@@ -276,14 +276,14 @@ private fun SettingsMenuScreen(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_launcher_art),
-                                contentDescription = "NOVANEX VPN Icon",
+                                contentDescription = "NOVANEX VPN Pro Icon",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "NOVANEX VPN",
+                            text = "NOVANEX VPN Pro",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                         Spacer(modifier = Modifier.height(2.dp))

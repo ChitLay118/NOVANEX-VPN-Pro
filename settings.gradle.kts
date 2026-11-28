@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NuggetVPN"
+rootProject.name = "NOVANEX VPN Pro"
 include(":app")

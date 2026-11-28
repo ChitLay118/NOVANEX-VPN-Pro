@@ -19,7 +19,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.novanex.vpn"
+        applicationId = "com.novanex.vpnpro"
         minSdk = 26
         targetSdk = 35
         versionCode = 2

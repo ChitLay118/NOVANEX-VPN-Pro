@@ -93,7 +93,7 @@ fun LogsScreen(
                     onClick = {
                         val logText = onExportLogs()
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("NOVANEX VPN Logs", logText))
+                        clipboard.setPrimaryClip(ClipData.newPlainText("NOVANEX VPN Pro Logs", logText))
                         Toast.makeText(context, "Copied ${logs.size} log lines", Toast.LENGTH_SHORT).show()
                     },
                     modifier = Modifier
