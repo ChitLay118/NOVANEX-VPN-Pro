@@ -15,7 +15,7 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "org.rigbyfoundation.nuggetvpn"
+    namespace = "com.novanex.vpnpro"
     compileSdk = 35
 
     defaultConfig {
