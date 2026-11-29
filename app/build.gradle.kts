@@ -14,6 +14,10 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val isApkRelease = gradle.startParameter.taskNames.any {
+    it.contains("assembleRelease", ignoreCase = true)
+}
+
 android {
     namespace = "com.novanex.vpnpro"
     compileSdk = 35
@@ -22,8 +26,14 @@ android {
         applicationId = "com.novanex.vpnpro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = project.findProperty("versionCode")?.toString()?.toIntOrNull() ?: 2
+        versionName = project.findProperty("versionName")?.toString() ?: "2.0"
+
+        if (!isApkRelease) {
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            }
+        }
     }
 
     sourceSets {
@@ -66,7 +76,7 @@ android {
 
     splits {
         abi {
-            isEnable = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+            isEnable = isApkRelease
             reset()
             include("arm64-v8a", "armeabi-v7a")
             isUniversalApk = true
