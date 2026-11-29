@@ -10,6 +10,22 @@ on:
         description: 'Release Version Tag (ဥပမာ - v1.0.0)'
         required: true
         default: 'v1.0.0'
+        type: string
+      version_code:
+        description: 'Version Code (ဥပမာ - 2)'
+        required: false
+        default: ''
+        type: string
+      is_prerelease:
+        description: 'Pre-release အဖြစ်တင်မလား?'
+        required: false
+        default: false
+        type: boolean
+      is_draft:
+        description: 'Draft အဖြစ်သိမ်းထားမလား? (False ဆို တခါတည်း Publish ဖြစ်မည်)'
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   release:
@@ -24,6 +40,23 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Determine Release Version
+        id: version
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            TAG_NAME="${{ github.ref_name }}"
+          else
+            INPUT_VER="${{ github.event.inputs.version_tag }}"
+            if [[ "$INPUT_VER" == v* ]]; then
+              TAG_NAME="$INPUT_VER"
+            else
+              TAG_NAME="v$INPUT_VER"
+            fi
+          fi
+          CLEAN_VER="${TAG_NAME#v}"
+          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
+          echo "clean_ver=$CLEAN_VER" >> $GITHUB_OUTPUT
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -96,7 +129,7 @@ jobs:
       - name: Decode signing key
         if: env.KEYSTORE_BASE64 != ''
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > keystore.jks
+          echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > keystore.jks
           cat > keystore.properties <<EOF
           storeFile=../keystore.jks
           storePassword=$KEYSTORE_PASSWORD
@@ -104,28 +137,56 @@ jobs:
           keyPassword=$KEY_PASSWORD
           EOF
 
+      - name: Extract Keystore SHA-1 & SHA-256 Fingerprints
+        id: cert_sha
+        if: env.KEYSTORE_BASE64 != ''
+        run: |
+          CERT_INFO=$(keytool -list -v -keystore keystore.jks -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD")
+          SHA1=$(echo "$CERT_INFO" | grep -m 1 "SHA1:" | awk '{print $2}')
+          SHA256=$(echo "$CERT_INFO" | grep -m 1 "SHA256:" | awk '{print $2}')
+          echo "sha1=$SHA1" >> $GITHUB_OUTPUT
+          echo "sha256=$SHA256" >> $GITHUB_OUTPUT
+          echo "### Signing Certificate Fingerprints" >> $GITHUB_STEP_SUMMARY
+          echo "- **SHA-1:** \`$SHA1\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **SHA-256:** \`$SHA256\`" >> $GITHUB_STEP_SUMMARY
+
       - name: Run unit tests
         run: ./gradlew testReleaseUnitTest
 
       - name: Build signed Release APKs (v8a, v7a, Universal)
-        run: ./gradlew assembleRelease
+        run: |
+          EXTRA_ARGS="-PversionName=${{ steps.version.outputs.clean_ver }}"
+          if [ -n "${{ github.event.inputs.version_code }}" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS -PversionCode=${{ github.event.inputs.version_code }}"
+          fi
+          ./gradlew assembleRelease $EXTRA_ARGS -PsplitPerAbi=true
 
       - name: Build signed Release AAB
-        run: ./gradlew bundleRelease
+        run: |
+          EXTRA_ARGS="-PversionName=${{ steps.version.outputs.clean_ver }}"
+          if [ -n "${{ github.event.inputs.version_code }}" ]; then
+            EXTRA_ARGS="$EXTRA_ARGS -PversionCode=${{ github.event.inputs.version_code }}"
+          fi
+          ./gradlew bundleRelease $EXTRA_ARGS -PsplitPerAbi=false
 
       - name: Generate SHA-256 Checksums
         id: sha
         run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            TAG="${{ github.event.inputs.version_tag }}"
-          else
-            TAG="${GITHUB_REF_NAME}"
-          fi
+          TAG="${{ steps.version.outputs.tag_name }}"
           echo "TAG=$TAG" >> $GITHUB_OUTPUT
 
           mkdir -p release_assets
-          cp app/build/outputs/apk/release/*.apk release_assets/ 2>/dev/null || true
-          cp app/build/outputs/bundle/release/*.aab release_assets/ 2>/dev/null || true
+          for apk in app/build/outputs/apk/release/*.apk; do
+            if [ -f "$apk" ]; then
+              base=$(basename "$apk" .apk)
+              cp "$apk" "release_assets/NOVANEX-VPN-${TAG}-${base}.apk"
+            fi
+          done
+          for aab in app/build/outputs/bundle/release/*.aab; do
+            if [ -f "$aab" ]; then
+              cp "$aab" "release_assets/NOVANEX-VPN-${TAG}-playstore.aab"
+            fi
+          done
 
           cd release_assets
           sha256sum * > SHA256SUMS.txt
@@ -143,23 +204,27 @@ jobs:
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: novanex-vpn-release
+          name: novanex-vpn-release-${{ steps.version.outputs.tag_name }}
           path: release_assets/*
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.sha.outputs.TAG }}
-          name: 'NOVANEX VPN ${{ steps.sha.outputs.TAG }}'
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: 'NOVANEX VPN ${{ steps.version.outputs.tag_name }}'
           body: |
-            ### 🚀 NOVANEX VPN ${{ steps.sha.outputs.TAG }}
+            ### 🚀 NOVANEX VPN ${{ steps.version.outputs.tag_name }}
 
-            **Release Files & SHA-256 Checksums:**
+            **Release Files & File SHA-256 Checksums:**
             ${{ steps.sha.outputs.FILES_LIST }}
 
+            ### Signing Key Fingerprints (SHA Keys)
+            - **SHA-1:** `${{ steps.cert_sha.outputs.sha1 }}`
+            - **SHA-256:** `${{ steps.cert_sha.outputs.sha256 }}`
+
             *(See `SHA256SUMS.txt` in assets for verification)*
-          draft: false
-          prerelease: false
+          draft: ${{ github.event.inputs.is_draft == 'true' }}
+          prerelease: ${{ github.event.inputs.is_prerelease == 'true' }}
           files: |
             release_assets/*
         env:
